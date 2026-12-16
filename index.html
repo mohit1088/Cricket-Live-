@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="hi">
 <head>
@@ -99,6 +100,18 @@ input,select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--b
   <div class='note' id='rvinfo'></div>
   <div class='row' id='rvres' style='display:none;margin-top:6px'><button class='sm prime' id='rvbad'>Decision badla</button><button class='sm w' id='rvsame'>Decision same</button><button class='sm' id='rvump'>Umpire Call</button></div>
   <div class='note'>Fielding review se OUT mile to result ke baad OUT button dabayein. Batting review me wicket wapas ho jata hai.</div></div>
+
+<div class='card'><b>🎵 Music</b>
+  <input type='file' id='musfile' accept='audio/*' multiple style='margin:6px 0'>
+  <div class='row' id='muslist'></div>
+  <div class='row' style='margin:8px 0'><button class='sm prime' id='musplay'>▶ Play</button><button class='sm' id='musnext'>⏭ Agla</button><button class='sm' id='musloop'>🔁 Loop: ON</button></div>
+  <div class='row'><span>🔈</span><input type='range' id='musvol' min='0' max='100' value='60' style='flex:1;padding:0'><span>🔊</span></div>
+  <div class='note'>Music kabhi bhi chalao, rokho ya volume badhao. Ye stream me bhi jata hai.</div></div>
+
+<div class='card'><b>🎤 Mic Mixer</b>
+  <div class='row' style='margin:6px 0'><button class='sm prime' id='micscan'>Mic dhoondo</button></div>
+  <div id='miclist'></div>
+  <div class='note'>Jitne chaho utne mic ON karo, har mic ka alag volume. Mic ki awaaz sirf stream me jati hai, speaker me nahi, isliye echo nahi aata. Earphone lagakar sunna behtar hai.</div></div>
 
 <div class='card'><b>📺 Beech me Video Ad</b>
   <input type='file' id='adfile' accept='video/*' multiple style='margin:6px 0'>
@@ -239,7 +252,7 @@ $('addip').onclick=addIp;
 /* Audio, ads, players, names, live */
 var ac,dest,out,adOn=false,ads=[],players=[],showP=null,pTimer,ws,lr;
 const adv=document.createElement('video');adv.playsInline=true;
-function audio(){if(ac){ac.resume();return}ac=new (window.AudioContext||window.webkitAudioContext)();dest=ac.createMediaStreamDestination();const s=ac.createMediaElementSource(adv);s.connect(dest);s.connect(ac.destination)}
+function audio(){if(ac){ac.resume();return}ac=new (window.AudioContext||window.webkitAudioContext)();dest=ac.createMediaStreamDestination();const s=ac.createMediaElementSource(adv);s.connect(dest);s.connect(ac.destination);musG=ac.createGain();musG.gain.value=$('musvol').value/100;const ms=ac.createMediaElementSource(mus);ms.connect(musG);musG.connect(dest);musG.connect(ac.destination)}
 function getStream(){audio();if(!out){out=cv.captureStream(30);dest.stream.getAudioTracks().forEach(t=>out.addTrack(t))}return out}
 $('adfile').onchange=e=>{[...e.target.files].forEach(f=>ads.push({n:f.name,u:URL.createObjectURL(f)}));$('adlist').innerHTML='';ads.forEach((a,i)=>{const b=document.createElement('button');b.className='sm';b.textContent='▶ '+a.n.slice(0,18);b.onclick=()=>{audio();adv.src=a.u;adv.onended=()=>{adOn=false};adv.play();adOn=true};$('adlist').appendChild(b)})};
 $('adstop').onclick=()=>{adOn=false;adv.pause()};
@@ -323,6 +336,41 @@ function rvEnd(kind){
 $('rvb').onclick=()=>rvStart('b');$('rvf').onclick=()=>rvStart('f');
 $('rvbad').onclick=()=>rvEnd('bad');$('rvsame').onclick=()=>rvEnd('same');$('rvump').onclick=()=>rvEnd('ump');
 $('lockb').onclick=()=>{const f=$('mon').classList.toggle('free');$('lockb').textContent=f?'🔓 Monitor free':'🔒 Monitor lock'};
+
+/* Music and mics */
+var musG,mq=[],mi=-1,musLoop=true,mics={};
+const mus=new Audio();
+function playM(i){if(!mq.length)return;audio();mi=(i+mq.length)%mq.length;mus.src=mq[mi].u;mus.play();$('musplay').textContent='⏸ Pause'}
+$('musfile').onchange=e=>{[...e.target.files].forEach(f=>mq.push({n:f.name,u:URL.createObjectURL(f)}));$('muslist').innerHTML='';mq.forEach((s,i)=>{const b=document.createElement('button');b.className='sm';b.textContent='♪ '+s.n.slice(0,16);b.onclick=()=>playM(i);$('muslist').appendChild(b)})};
+$('musplay').onclick=()=>{audio();if(mus.paused){if(mi<0)playM(0);else{mus.play();$('musplay').textContent='⏸ Pause'}}else{mus.pause();$('musplay').textContent='▶ Play'}};
+$('musnext').onclick=()=>playM(mi+1);
+mus.onended=()=>{if(musLoop||mi<mq.length-1)playM(mi+1);else $('musplay').textContent='▶ Play'};
+$('musloop').onclick=()=>{musLoop=!musLoop;$('musloop').textContent='🔁 Loop: '+(musLoop?'ON':'OFF')};
+$('musvol').oninput=e=>{if(musG)musG.gain.value=e.target.value/100};
+$('micscan').onclick=async()=>{
+  try{
+    const t=await navigator.mediaDevices.getUserMedia({audio:true});t.getTracks().forEach(x=>x.stop());
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+    $('miclist').innerHTML='';
+    ds.forEach((d,i)=>{
+      const row=document.createElement('div');row.className='row';row.style.margin='6px 0';
+      const b=document.createElement('button');b.className='sm';b.textContent='🎤 OFF';b.style.minWidth='84px';
+      const l=document.createElement('span');l.className='note';l.style.flex='1';l.textContent=(d.label||'Mic '+(i+1)).slice(0,24);
+      const v=document.createElement('input');v.type='range';v.min=0;v.max=200;v.value=100;v.style.width='90px';v.style.padding='0';
+      row.append(b,l,v);$('miclist').appendChild(row);
+      v.oninput=()=>{const m=mics[d.deviceId];if(m)m.g.gain.value=v.value/100};
+      b.onclick=async()=>{
+        audio();const m=mics[d.deviceId];
+        if(m){m.s.getTracks().forEach(x=>x.stop());m.g.disconnect();delete mics[d.deviceId];b.textContent='🎤 OFF';b.classList.remove('prime');return}
+        try{
+          const s=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:d.deviceId},echoCancellation:true,noiseSuppression:true}});
+          const g2=ac.createGain();g2.gain.value=v.value/100;ac.createMediaStreamSource(s).connect(g2);g2.connect(dest);
+          mics[d.deviceId]={s:s,g:g2};b.textContent='🎤 ON';b.classList.add('prime');
+        }catch(e){alert('Ye mic nahi khul paya')}
+      };
+    });
+  }catch(e){alert('Mic permission nahi mili')}
+};
 
 /* Match summary */
 var sumOn=false,sumT=0;
